@@ -80,10 +80,15 @@ public static class DscWed1217
         }
         op.Select(0);
         L($"人物放了 {nFig} 个");
+        // 12-17 晚 用户：雾气应在鼎的高度，扇子和花飘在雾气上面 → 不再在人物脚下放云团，改天井贴地低雾
+        float dingTop = DingTop(out var dingName); L($"鼎顶 {dingTop:F2} m（{dingName}）");
+        LowFog(yun.transform, dingTop);
+        RaiseFans(yun.transform, dingTop);
         // 3) 正门婚礼布置
         foreach (var t in root.Cast<Transform>().Where(t => t.name == "正门婚礼布置_1217").ToArray()) Obj.DestroyImmediate(t.gameObject);
         var gate = new GameObject("正门婚礼布置_1217").transform; gate.SetParent(root, false); gate.position = Vector3.zero;
         BuildGate(gate);
+        GateSilk(gate, tj);
         EditorSceneManager.MarkSceneDirty(gate.gameObject.scene);
         if (!EditorSceneManager.SaveScene(gate.gameObject.scene)) throw new Exception("存场景失败");
         AssetDatabase.SaveAssets();
@@ -281,12 +286,154 @@ public static class DscWed1217
         Put(gate, "红毡", cp.Save("正门_红毡"), carpetM);
     }
 
+    // ---------- 12-17 晚：鼎高贴地低雾 / 扇子和花抬到雾上 / 门外加挂门厅后檐同款红绸 ----------
+    static float DingTop(out string nm)
+    {
+        float best = -1f; nm = "";
+        foreach (var r in Obj.FindObjectsOfType<Renderer>(true))
+        {
+            if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+            bool skip = false; for (var t = r.transform; t; t = t.parent) if (t.name.StartsWith("TJ_") || t.name == "Yun19" || t.name.StartsWith("正门婚礼")) { skip = true; break; }
+            if (skip) continue;
+            var b = r.bounds; if (Mathf.Abs(b.center.x + 12.1f) > 1.0f || Mathf.Abs(b.center.z + 0.05f) > 1.0f || b.size.x > 3f || b.size.z > 3f) continue;
+            if (b.max.y > best) { best = b.max.y; nm = r.transform.parent ? r.transform.parent.name + "/" + r.name : r.name; }
+        }
+        if (best < 0.5f) { best = 1.5f; nm = "没找到鼎，按 1.5 m"; }
+        return best;
+    }
+    static Material UnlitFade(string name, Texture2D tex)
+    {
+        var p = D + "Mats/" + name + ".mat";
+        var m = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = name };
+        m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+        m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.SetOverrideTag("RenderType", "Transparent");
+        m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent; m.SetFloat("_Cull", 0f);
+        m.SetTexture("_BaseMap", tex); m.mainTexture = tex; m.SetColor("_BaseColor", new Color(1f, 1f, 1f, 0.8f));
+        var old = AssetDatabase.LoadAssetAtPath<Material>(p); if (old) { EditorUtility.CopySerialized(m, old); return old; }
+        AssetDatabase.CreateAsset(m, p); return m;
+    }
+    // 天井贴地低雾：竖直卡片（只绕竖轴朝人），底贴地、可见上沿≈鼎顶；近处 1.5–4 m 淡出。挂在 Yun19/婚仪 下（婚礼当天天井一直在）。
+    static void LowFog(Transform yun, float top)
+    {
+        var common = yun.Find("婚仪") ?? yun;
+        foreach (var t in common.Cast<Transform>().Where(t => t.name == "天井低雾_1217").ToArray()) Obj.DestroyImmediate(t.gameObject);
+        var g = new GameObject("天井低雾_1217").transform; g.SetParent(common, false); g.position = Vector3.zero;
+        var mats = new[] { UnlitFade("低雾_1", MistTex(D + "Tex/低雾_1.png")), UnlitFade("低雾_2", MistTex(D + "Tex/低雾_2.png")) };
+        var qp = D + "Meshes/低雾卡片.asset"; var q = AssetDatabase.LoadAssetAtPath<Mesh>(qp);
+        if (!q)
+        {
+            q = new Mesh { name = "低雾卡片" };
+            q.vertices = new[] { new Vector3(-.5f, 0, 0), new Vector3(.5f, 0, 0), new Vector3(.5f, 1, 0), new Vector3(-.5f, 1, 0) };
+            q.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+            q.triangles = new[] { 0, 2, 1, 0, 3, 2 }; q.RecalculateNormals(); q.bounds = new Bounds(new Vector3(0, .5f, 0), new Vector3(1.5f, 1.5f, 1.5f));
+            AssetDatabase.CreateAsset(q, qp);
+        }
+        const float floor = -0.19f; float hc = (top - floor) / 0.68f;
+        var rnd = new System.Random(1217); int n = 0;
+        for (float x = -17.4f; x <= -6.7f; x += 2.15f)
+            for (float z = -6.7f; z <= 5.7f; z += 2.05f)
+            {
+                var go = new GameObject("低雾"); go.transform.SetParent(g, false);
+                go.transform.position = new Vector3(x + (float)(rnd.NextDouble() - .5) * .8f, floor - 0.04f, z + (float)(rnd.NextDouble() - .5) * .8f);
+                go.transform.localScale = new Vector3(3.6f + (float)rnd.NextDouble() * .8f, hc * (0.9f + (float)rnd.NextDouble() * .2f), 1f);
+                go.AddComponent<MeshFilter>().sharedMesh = q; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mats[n % 2];
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+                var bb = go.AddComponent<DscBillboard>(); bb.yawOnly = true; bb.alpha = 0.8f; bb.fadeNear = 1.5f; bb.fadeFar = 4f; n++;
+            }
+        L($"天井低雾 {n} 张卡片，卡高 {hc:F2} m，可见上沿≈{top:F2} m");
+    }
+    // 东池/西池的扇子和花：整组抬到雾上（底比鼎顶高 0.12 m），只改高度
+    static void RaiseFans(Transform yun, float top)
+    {
+        var common = yun.Find("婚仪"); if (!common) { L("没有 婚仪 组"); return; }
+        foreach (var nm in new[] { "西池", "东池" })
+        {
+            var t = common.Find(nm); if (!t) { L("没有 " + nm); continue; }
+            var rs = t.GetComponentsInChildren<Renderer>(true); var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+            float dy = top + 0.12f - b.min.y; if (dy > 0) t.position += Vector3.up * dy;
+            L($"{nm} 扇子和花 底 {b.min.y:F2} → {b.min.y + Mathf.Max(0, dy):F2} m（抬高 {Mathf.Max(0, dy):F2}）");
+        }
+    }
+    // 门外：照搬门厅后檐的檐彩 TJ_S2（同一网格同材质，不另画），转 180° 朝外，贴正门外墙挂在门廊顶下；原来门廊的红绸结彩保留
+    static void GateSilk(Transform gate, Transform tj)
+    {
+        var s2 = tj.Cast<Transform>().FirstOrDefault(t => t.name.StartsWith("TJ_S2")); if (!s2) { L("没有 TJ_S2"); return; }
+        var go = new GameObject("门外檐彩（同门厅后檐 TJ_S2）"); go.transform.SetParent(gate, false);
+        go.transform.position = s2.position; go.transform.rotation = s2.rotation; go.transform.localScale = s2.lossyScale;
+        go.AddComponent<MeshFilter>().sharedMesh = s2.GetComponent<MeshFilter>().sharedMesh;
+        var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = s2.GetComponent<MeshRenderer>().sharedMaterials;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+        var b0 = r.bounds; go.transform.RotateAround(b0.center, Vector3.up, 180f);
+        var b = r.bounds; go.transform.position += new Vector3(-12.1f - b.center.x, (CEIL - 0.03f) - b.max.y, (WALL - 0.03f) - b.max.z);
+        b = r.bounds; L($"门外檐彩：照搬 {s2.name}，{b.min.ToString("F2")}–{b.max.ToString("F2")}");
+    }
+
+    // ---------- 下层云雾（12-17 用户：删减后也要美观，下层加雾气）----------
+    // 每个戏位脚下三张柔边云团卡片（正对相机），挡住从两廊仰视时看到的鞋底和白纱下沿；随所在那一折一起显隐。
+    static void Mist(Dsc.Stage.WeddingOpera17 op)
+    {
+        var tex = new[] { MistTex(D + "Tex/云雾_1.png"), MistTex(D + "Tex/云雾_2.png") };
+        var mats = new Material[2];
+        for (int k = 0; k < 2; k++)
+        {
+            var p = D + "Mats/云雾_" + (k + 1) + ".mat";
+            var m = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "云雾_" + (k + 1) };
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f); m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent; m.SetFloat("_Cull", 0f);
+            m.SetTexture("_BaseMap", tex[k]); m.mainTexture = tex[k]; m.SetColor("_BaseColor", new Color(1f, 1f, 1f, 0.85f));
+            var old = AssetDatabase.LoadAssetAtPath<Material>(p); if (old) { EditorUtility.CopySerialized(m, old); mats[k] = old; } else { AssetDatabase.CreateAsset(m, p); mats[k] = m; }
+        }
+        var qp = D + "Meshes/云雾卡片.asset";
+        var q = AssetDatabase.LoadAssetAtPath<Mesh>(qp);
+        if (!q)
+        {
+            q = new Mesh { name = "云雾卡片" };
+            q.vertices = new[] { new Vector3(-.5f, -.25f, 0), new Vector3(.5f, -.25f, 0), new Vector3(.5f, .25f, 0), new Vector3(-.5f, .25f, 0) };
+            q.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+            q.triangles = new[] { 0, 2, 1, 0, 3, 2 }; q.RecalculateNormals(); q.RecalculateBounds(); q.bounds = new Bounds(Vector3.zero, Vector3.one * 1.2f);
+            AssetDatabase.CreateAsset(q, qp);
+        }
+        var rnd = new System.Random(1217); int n = 0;
+        for (int i = 1; i < 4; i++)
+        {
+            var sc = op.scenes[i].transform;
+            foreach (var t in sc.Cast<Transform>().Where(t => t.name == "云雾_下层").ToArray()) Obj.DestroyImmediate(t.gameObject);
+            var g = new GameObject("云雾_下层").transform; g.SetParent(sc, false);
+            var spots = sc.Cast<Transform>().Where(t => t.name.StartsWith("戏位_")).ToArray();
+            foreach (var sp in spots)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    var go = new GameObject("云雾"); go.transform.SetParent(g, false);
+                    float dx = (c - 1) * 1.1f + (float)(rnd.NextDouble() - 0.5) * 0.5f, dz = 0.3f + (float)rnd.NextDouble() * 0.6f, dy = 0.55f + (float)rnd.NextDouble() * 0.3f;
+                    go.transform.position = sp.position + new Vector3(dx, dy, dz);
+                    float w = 3.8f + (float)rnd.NextDouble() * 0.8f; go.transform.localScale = new Vector3(w, w * 0.9f, 1f);
+                    go.AddComponent<MeshFilter>().sharedMesh = q; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mats[(n + c) % 2];
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
+                    go.AddComponent<DscBillboard>(); n++;
+                }
+            }
+            L($"  {op.scenes[i].name} 下层云雾 {spots.Length * 3} 张");
+        }
+        L($"云雾卡片共 {n} 张（每张 2 面）");
+    }
+    static Texture2D MistTex(string p)
+    {
+        AssetDatabase.ImportAsset(p);
+        var ti = (TextureImporter)AssetImporter.GetAtPath(p);
+        if (ti) { ti.alphaIsTransparency = true; ti.wrapMode = TextureWrapMode.Clamp; ti.mipmapEnabled = true; ti.maxTextureSize = 512; ti.SaveAndReimport(); }
+        return Tex(p);
+    }
+
     // ---------- 验收图 ----------
     static void Shots(Dsc.Stage.WeddingOpera17 op)
     {
         var dir = @"C:\dsc_work\wed1217\shots\"; Directory.CreateDirectory(dir);
         var cam = new GameObject("拍摄").AddComponent<Camera>(); cam.nearClipPlane = .05f; cam.farClipPlane = 200; cam.fieldOfView = 75;
-        void S(string id, Vector3 eye, Vector3 aim, float fov = 75) { cam.transform.position = eye; cam.transform.rotation = Quaternion.LookRotation(aim - eye); cam.fieldOfView = fov; DscFit.Shot(cam, dir + id + ".jpg", 1920, 1200); }
+        void S(string id, Vector3 eye, Vector3 aim, float fov = 75) { cam.transform.position = eye; cam.transform.rotation = Quaternion.LookRotation(aim - eye); cam.fieldOfView = fov; DscBillboard.FaceAll(cam); DscFit.Shot(cam, dir + id + ".jpg", 1920, 1200); }
         // 预热
         op.Select(3); S("_warm", new Vector3(-12.3f, 1.7f, 8f), new Vector3(-12.1f, 5f, 0)); S("_warm", new Vector3(-12.3f, 1.7f, 8f), new Vector3(-12.1f, 5f, 0));
         File.Delete(dir + "_warm.jpg");
@@ -294,7 +441,7 @@ public static class DscWed1217
         S("GT02_正门外_远", new Vector3(GX, 1.6f, -22.5f), new Vector3(GX, 3.2f, -15.2f), 70);
         S("GT03_正门外_斜", new Vector3(-8.6f, 1.6f, -20.5f), new Vector3(GX, 3f, -15.5f), 70);
         S("GT04_门内_门厅", new Vector3(GX, 1.6f, -12.0f), new Vector3(GX, 2.4f, -14.9f), 80);
-        for (int i = 1; i < 4; i++)
+        for (int i = 0; i < 4; i++)
         {
             op.Select(i); var n = op.scenes[i].name;
             S($"YT{i}1_{n}_正厅檐下", new Vector3(-12.3f, 1.7f, 8f), new Vector3(-12.1f, 5.6f, -1f), 80);
