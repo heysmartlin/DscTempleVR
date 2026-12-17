@@ -17,6 +17,7 @@ public class DscBillboard : MonoBehaviour
         if (!r) r = GetComponent<Renderer>(); if (!r) return; if (mpb == null) mpb = new MaterialPropertyBlock();
         var dist = Vector3.Distance(c.position, transform.position);
         var a = alpha * Mathf.Clamp01((dist - fadeNear) / Mathf.Max(0.01f, fadeFar - fadeNear));
+        r.enabled = a > 0.02f;   // 全透明就不画（省填充率）
         mpb.SetColor(BaseColor, new Color(1f, 1f, 1f, a)); r.SetPropertyBlock(mpb);
     }
     public static void FaceAll(Camera c) { foreach (var b in FindObjectsOfType<DscBillboard>()) b.Face(c.transform); }

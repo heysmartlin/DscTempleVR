@@ -320,26 +320,28 @@ public static class DscWed1217
         foreach (var t in common.Cast<Transform>().Where(t => t.name == "天井低雾_1217").ToArray()) Obj.DestroyImmediate(t.gameObject);
         var g = new GameObject("天井低雾_1217").transform; g.SetParent(common, false); g.position = Vector3.zero;
         var mats = new[] { UnlitFade("低雾_1", MistTex(D + "Tex/低雾_1.png")), UnlitFade("低雾_2", MistTex(D + "Tex/低雾_2.png")) };
-        var qp = D + "Meshes/低雾卡片.asset"; var q = AssetDatabase.LoadAssetAtPath<Mesh>(qp);
+        // v21：真机 v20 天井朝向从 33–37 fps 掉到 21 fps（35 张雾片叠得太厚、填充率吃满）→ 改 4 排 × 3 张宽片（12 张），
+        //      卡片只用贴图下 80%（上面全透明那截不画），近处全透明时直接关掉渲染
+        var qp = D + "Meshes/低雾卡片80.asset"; var q = AssetDatabase.LoadAssetAtPath<Mesh>(qp);
         if (!q)
         {
-            q = new Mesh { name = "低雾卡片" };
+            q = new Mesh { name = "低雾卡片80" };
             q.vertices = new[] { new Vector3(-.5f, 0, 0), new Vector3(.5f, 0, 0), new Vector3(.5f, 1, 0), new Vector3(-.5f, 1, 0) };
-            q.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+            q.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, .8f), new Vector2(0, .8f) };
             q.triangles = new[] { 0, 2, 1, 0, 3, 2 }; q.RecalculateNormals(); q.bounds = new Bounds(new Vector3(0, .5f, 0), new Vector3(1.5f, 1.5f, 1.5f));
             AssetDatabase.CreateAsset(q, qp);
         }
-        const float floor = -0.19f; float hc = (top - floor) / 0.68f;
+        const float floor = -0.19f; float hc = (top + 0.2f - floor) / 0.68f * 0.8f;   // 可见上沿到鼎耳一带
         var rnd = new System.Random(1217); int n = 0;
-        for (float x = -17.4f; x <= -6.7f; x += 2.15f)
-            for (float z = -6.7f; z <= 5.7f; z += 2.05f)
+        foreach (var z in new[] { -5.9f, -2.4f, 1.1f, 4.6f })
+            foreach (var x in new[] { -16.3f, -12.1f, -7.9f })
             {
                 var go = new GameObject("低雾"); go.transform.SetParent(g, false);
-                go.transform.position = new Vector3(x + (float)(rnd.NextDouble() - .5) * .8f, floor - 0.04f, z + (float)(rnd.NextDouble() - .5) * .8f);
-                go.transform.localScale = new Vector3(3.6f + (float)rnd.NextDouble() * .8f, hc * (0.9f + (float)rnd.NextDouble() * .2f), 1f);
+                go.transform.position = new Vector3(x + (float)(rnd.NextDouble() - .5) * .6f, floor - 0.04f, z + (float)(rnd.NextDouble() - .5) * .6f);
+                go.transform.localScale = new Vector3(5.6f + (float)rnd.NextDouble() * .6f, hc * (0.92f + (float)rnd.NextDouble() * .16f), 1f);
                 go.AddComponent<MeshFilter>().sharedMesh = q; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = mats[n % 2];
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
-                var bb = go.AddComponent<DscBillboard>(); bb.yawOnly = true; bb.alpha = 0.8f; bb.fadeNear = 1.5f; bb.fadeFar = 4f; n++;
+                var bb = go.AddComponent<DscBillboard>(); bb.yawOnly = true; bb.alpha = 0.9f; bb.fadeNear = 1.5f; bb.fadeFar = 4f; n++;
             }
         L($"天井低雾 {n} 张卡片，卡高 {hc:F2} m，可见上沿≈{top:F2} m");
     }
@@ -355,7 +357,7 @@ public static class DscWed1217
             L($"{nm} 扇子和花 底 {b.min.y:F2} → {b.min.y + Mathf.Max(0, dy):F2} m（抬高 {Mathf.Max(0, dy):F2}）");
         }
     }
-    // 门外：照搬门厅后檐的檐彩 TJ_S2（同一网格同材质，不另画），转 180° 朝外，贴正门外墙挂在门廊顶下；原来门廊的红绸结彩保留
+    // 门外：照搬门厅后檐的檐彩 TJ_S2（同一网格同材质，不另画），转 180° 朝外，挂在门廊前沿（廊柱外侧、门廊顶下），压在原来的红绸结彩外面一层；原来的保留
     static void GateSilk(Transform gate, Transform tj)
     {
         var s2 = tj.Cast<Transform>().FirstOrDefault(t => t.name.StartsWith("TJ_S2")); if (!s2) { L("没有 TJ_S2"); return; }
@@ -365,7 +367,7 @@ public static class DscWed1217
         var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = s2.GetComponent<MeshRenderer>().sharedMaterials;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
         var b0 = r.bounds; go.transform.RotateAround(b0.center, Vector3.up, 180f);
-        var b = r.bounds; go.transform.position += new Vector3(-12.1f - b.center.x, (CEIL - 0.03f) - b.max.y, (WALL - 0.03f) - b.max.z);
+        var b = r.bounds; go.transform.position += new Vector3(-12.1f - b.center.x, (CEIL - 0.03f) - b.max.y, (COLZ - 0.30f) - b.max.z);   // 挂在门廊前沿、廊柱外侧（贴墙会挡住「鄧氏宗祠」匾）
         b = r.bounds; L($"门外檐彩：照搬 {s2.name}，{b.min.ToString("F2")}–{b.max.ToString("F2")}");
     }
 
