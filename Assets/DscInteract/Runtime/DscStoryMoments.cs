@@ -103,6 +103,7 @@ namespace Dsc.Interact
         {
             if (weddingOnly != null) foreach (var g in weddingOnly) if (g) g.SetActive(m == 2);
             if (afterWedding != null) foreach (var g in afterWedding) if (g) g.SetActive(m >= 3);
+            DscMomentOnly.Apply(m);   // 12-18 挂 DscMomentOnly 的件（门前鸡鸭/杂物 1–5 跳过 2、时刻一树苗、时刻五米箩）原来没接上，头显里一直全开
         }
 
         void LateUpdate()
