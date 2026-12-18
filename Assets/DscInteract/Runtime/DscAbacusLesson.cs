@@ -179,7 +179,7 @@ namespace Dsc.Interact
         {
             if (!hint) return;
             var L = Levels[lv]; var sb = new System.Text.StringBuilder(L.name + "\n");
-            if (levelDone) { sb.Append(msg).Append('\n'); if (lv != 0) sb.Append("白纸记输赢：我赢 " + win + " 张，" + rivalName + " " + lose + " 张"); hint.Set(sb.ToString().TrimEnd()); return; }
+            if (levelDone) { sb.Append(msg).Append('\n'); if (lv != 0) sb.Append("白纸记输赢：我赢 " + win + " 张，" + rivalName + " " + lose + " 张"); if (hint) hint.Set(sb.ToString().TrimEnd()); return; }
             if (q == 0 && step == 0 && string.IsNullOrEmpty(msg)) sb.Append(L.goal).Append('\n');
             sb.Append("第 " + (q + 1) + "/" + PerLevel + " 题：" + asks[step] + "\n");
             sb.Append("算盘上：" + abacus.TargetNumber() + "\n");
@@ -188,7 +188,7 @@ namespace Dsc.Interact
             else { var say = sayOverride != null && lv < sayOverride.Length && sayOverride[lv] != null && sayOverride[lv].Length > 0 ? sayOverride[lv] : L.say; sb.Append(sayLabel + "：" + say[q % say.Length] + "\n"); }
             if (lv == 2) sb.Append(rivalName + "：" + new string('■', Mathf.Clamp(Mathf.FloorToInt(rival * 10f), 0, 10)) + new string('□', 10 - Mathf.Clamp(Mathf.FloorToInt(rival * 10f), 0, 10)) + "\n");
             if (lv == 1 || lv == 2 || lv == 4) sb.Append("我赢 " + win + " 张：" + rivalName + " " + lose + " 张");
-            hint.Set(sb.ToString().TrimEnd());
+            if (hint) hint.Set(sb.ToString().TrimEnd());
         }
 
         // ---------------- 算牌 ----------------

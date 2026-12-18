@@ -513,7 +513,8 @@ public static class DscHmdPack
     static DscStoryMoments MakeStory(TempleVR vr, string[] labels, int[] moms, GameObject[] wed)
     {
         var h = Object.FindObjectsOfType<DscHint>(true).FirstOrDefault(x => x.title && x.panel);
-        if (!h) { Log("场景里没有提示框，不加转场"); return null; }
+        GameObject tmpHint = null;   // 12-17 用户删了场景里所有写字的提示框 → 临时造一个只取字体/底材质，用完删掉
+        if (!h) { h = DscInteractBind.MakeHint("临时提示框_取材质", null, Vector3.zero, null, Vector3.zero); tmpHint = h.gameObject; }
         var root = new GameObject("剧情转场");
         Renderer Off(Renderer r) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; r.enabled = false; return r; }
         TextMesh Txt(Transform parent, string n, Vector3 lp, float glyph, Color col, Material mat)
@@ -546,6 +547,7 @@ public static class DscHmdPack
         st.cardSub = new[] { "1863 年 · 邓世昌 14 岁", "约 1880 年 · 邓世昌 31 岁", "1888 年 · 邓世昌 39 岁", "1888 年 · 邓世昌 39 岁", "1892 年 · 邓世昌 43 岁" };
         st.labelPanel = lp.transform; st.labelText = lt; st.labelR = new Renderer[] { br, lt.GetComponent<MeshRenderer>() };
         st.fade = fq.transform; st.fadeR = fr; st.card = cd.transform; st.card1 = c1; st.card2 = c2; st.cardR = new Renderer[] { c1.GetComponent<MeshRenderer>(), c2.GetComponent<MeshRenderer>() };
+        if (tmpHint) Object.DestroyImmediate(tmpHint);
         return st;
     }
 

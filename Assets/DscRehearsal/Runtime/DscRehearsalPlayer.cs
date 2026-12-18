@@ -1,4 +1,4 @@
-// 全剧排练 · 运行时播放器：一场一个（ZWnn），挂在「排练_xxxx/ZWnn …」组上。
+﻿// 全剧排练 · 运行时播放器：一场一个（ZWnn），挂在「排练_xxxx/ZWnn …」组上。
 // 按 planu.json 的时间轴驱动本场人物：走位（梯形速度、地面射线）、待机/本句动作/走路三层混合、心情、逐帧口型、视线；
 // 每句配音在说话人头部的 3D 声源上播放。DscRig16（脚 IK/平衡/视线）、DscRig16Late（次级动力学/表情）照常工作。
 // Play 模式：勾 autoPlay 或由 DscRehearsalDirector 依次开场。编辑器批处理（DscRehearsal.Batch）手动推进时间出图。
@@ -14,6 +14,10 @@ namespace DscRh
     [Serializable] public class JScene { public string no, id, title; public float sx, sz, sface, y0, dur; public string[] cast; public JStart[] start; public JLine[] lines; }
     [Serializable] public class JActor { public string jk, name; public float scale = 1f, height; }
     [Serializable] public class JPlan { public float fps; public string idle; public string[] walk; public JActor[] actors; public JScene[] scenes; }
+    // 12-18 穿模：pack3 gnbake 出的衣服形态键（GB_xx）逐帧权重
+    [Serializable] public class JGbMesh { public string name; public string[] shapes; }
+    [Serializable] public class JGbClip { public string clip, mesh; public int n, k; public float[] w; }
+    [Serializable] public class JGb { public float fps; public JGbMesh[] meshes; public JGbClip[] clips; }
 }
 
 public class DscRehearsalPlayer : MonoBehaviour
@@ -28,6 +32,8 @@ public class DscRehearsalPlayer : MonoBehaviour
         public Transform headT; public Vector3 hUpL, hFwdL;      // 静止姿势（绑定姿势）下头骨里的「上」「前」，用来扶正歪头
         public List<AnimationClip> clips = new List<AnimationClip>();
         public AudioSource voice;
+        public TextAsset gb;                                       // 12-18 穿模：A1_<JK>_gb.json（衣服形态键逐帧权重），没有就不叠
+        [NonSerialized] public List<GbMesh> gbMeshes;
         [NonSerialized] public DscRig16Late late;
         [NonSerialized] public Dictionary<string, AnimationClip> byName;
         [NonSerialized] public Transform[] bones; [NonSerialized] public Vector3[] ap; [NonSerialized] public Quaternion[] ar;
@@ -35,6 +41,108 @@ public class DscRehearsalPlayer : MonoBehaviour
         [NonSerialized] public bool visible; [NonSerialized] public float yaw, groundY; [NonSerialized] public Vector3 pos;
         [NonSerialized] public HashSet<string> moods;
         [NonSerialized] public int idleSeed;
+    }
+
+    public class GbMesh { public SkinnedMeshRenderer smr; public int[] idx; public float[] acc; public Dictionary<string, DscRh.JGbClip> byClip = new Dictionary<string, DscRh.JGbClip>(); }
+
+    // 12-18 穿模修复：Blender 里 GN 避让的样子烘成了衣服形态键 GB_xx（蒙皮前偏移），这里按当前各层片段/时间/权重叠加。
+    // FBX 不带形态键法线（Blender 导出写 0）→ 第一次用时按形态键形状补算法线差（同位置的点合并算，不出接缝），网格换成运行时副本（不存盘）。
+    static readonly Dictionary<Mesh, Mesh> GbMeshCache = new Dictionary<Mesh, Mesh>();
+    static Vector3[] GbNormals(Vector3[] P, int[] tri, int[] grp, int ng)
+    {
+        var acc = new Vector3[ng];
+        for (int t = 0; t < tri.Length; t += 3)
+        {
+            int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+            var fn = Vector3.Cross(P[b] - P[a], P[c] - P[a]);
+            acc[grp[a]] += fn; acc[grp[b]] += fn; acc[grp[c]] += fn;
+        }
+        var n = new Vector3[P.Length];
+        for (int i = 0; i < P.Length; i++) n[i] = acc[grp[i]].normalized;
+        return n;
+    }
+    static Mesh GbFixMesh(Mesh src)
+    {
+        if (GbMeshCache.TryGetValue(src, out var hit) && hit) return hit;
+        var m = UnityEngine.Object.Instantiate(src); m.name = src.name + "_gb"; m.hideFlags = HideFlags.DontSave;
+        var V = src.vertices; int n = V.Length; var tri = src.triangles;
+        // 同位置且导入法线同侧的点才合并（双面织物/实体化的正反两层位置重合、朝向相反，合在一起法线会抵消成乱向 → 一块块发黑）
+        var NI = src.normals; bool hasNI = NI != null && NI.Length == n;
+        var grp = new int[n]; var key = new Dictionary<Vector3Int, List<int>>(); var rep = new List<Vector3>(); int ng = 0;
+        for (int i = 0; i < n; i++)
+        {
+            var k = new Vector3Int(Mathf.RoundToInt(V[i].x * 1e5f), Mathf.RoundToInt(V[i].y * 1e5f), Mathf.RoundToInt(V[i].z * 1e5f));
+            if (!key.TryGetValue(k, out var gl)) key[k] = gl = new List<int>();
+            int g = -1; var ni = hasNI ? NI[i] : Vector3.zero;
+            foreach (var c in gl) if (!hasNI || Vector3.Dot(rep[c], ni) > 0.2f) { g = c; break; }
+            if (g < 0) { g = ng++; rep.Add(ni); gl.Add(g); }
+            grp[i] = g;
+        }
+        var N0 = GbNormals(V, tri, grp, ng);
+        var sgv = new float[n];                              // 逐点：三角形绕向和导入法线相反时翻号
+        for (int i = 0; i < n; i++) sgv[i] = hasNI && Vector3.Dot(NI[i], N0[i]) < 0 ? -1f : 1f;
+        var dv = new Vector3[n]; var dn = new Vector3[n]; var dt = new Vector3[n]; var P = new Vector3[n];
+        m.ClearBlendShapes();
+        for (int s = 0; s < src.blendShapeCount; s++)
+        {
+            var nm = src.GetBlendShapeName(s);
+            for (int f = 0; f < src.GetBlendShapeFrameCount(s); f++)
+            {
+                float w = src.GetBlendShapeFrameWeight(s, f); src.GetBlendShapeFrameVertices(s, f, dv, dn, dt);
+                if (nm.StartsWith("GB_"))
+                {
+                    for (int i = 0; i < n; i++) P[i] = V[i] + dv[i];
+                    var N1 = GbNormals(P, tri, grp, ng);
+                    for (int i = 0; i < n; i++) dn[i] = sgv[i] * (N1[i] - N0[i]);
+                }
+                m.AddBlendShapeFrame(nm, w, dv, dn, dt);
+            }
+        }
+        return GbMeshCache[src] = m;
+    }
+    static void GbPrepare(Actor a)
+    {
+        a.gbMeshes = null;
+        if (!a.gb || !a.model) return;
+        DscRh.JGb J; try { J = JsonUtility.FromJson<DscRh.JGb>(a.gb.text); } catch { return; }
+        if (J == null || J.meshes == null) return;
+        var list = new List<GbMesh>();
+        var smrs = a.model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        foreach (var jm in J.meshes)
+        {
+            var smr = Array.Find(smrs, s => s.name == jm.name && s.sharedMesh);
+            if (!smr) continue;
+            var src = smr.sharedMesh; if (src.name.EndsWith("_gb")) { foreach (var kv in GbMeshCache) if (kv.Value == src) { src = kv.Key; break; } }
+            var idx = new int[jm.shapes.Length]; bool ok = true;
+            for (int k = 0; k < idx.Length; k++) { idx[k] = src.GetBlendShapeIndex(jm.shapes[k]); if (idx[k] < 0) ok = false; }
+            if (!ok) continue;                                   // FBX 和权重表对不上（旧表）→ 不叠
+            smr.sharedMesh = GbFixMesh(src);
+            for (int k = 0; k < idx.Length; k++) idx[k] = smr.sharedMesh.GetBlendShapeIndex(jm.shapes[k]);
+            var g = new GbMesh { smr = smr, idx = idx, acc = new float[idx.Length] };
+            if (J.clips != null) foreach (var c in J.clips) if (c.mesh == jm.name && c.k == idx.Length && c.w != null && c.w.Length >= c.n * c.k) g.byClip[c.clip] = c;
+            list.Add(g);
+        }
+        a.gbMeshes = list.Count > 0 ? list : null;
+    }
+    static void GbApply(Actor a, List<(AnimationClip c, float t, float w)> L, string idleName, float fps)
+    {
+        if (a.gbMeshes == null) return;
+        foreach (var g in a.gbMeshes)
+        {
+            Array.Clear(g.acc, 0, g.acc.Length); float tw = 0;
+            foreach (var (c, t, w) in L)
+            {
+                if (!c || w < 1e-3f) continue;
+                tw += w;
+                if (!g.byClip.TryGetValue(c.name, out var jc)) continue;
+                bool lp = c.isLooping && (c.name == idleName || c.name == "RB-walk_loop");
+                float tt = lp ? Mathf.Repeat(t, c.length) : Mathf.Clamp(t, 0, c.length);
+                float fx = Mathf.Clamp(tt * fps, 0, jc.n - 1); int i0 = Mathf.FloorToInt(fx), i1 = Mathf.Min(i0 + 1, jc.n - 1); float u = fx - i0;
+                int K = jc.k;
+                for (int k = 0; k < K; k++) g.acc[k] += w * Mathf.Lerp(jc.w[i0 * K + k], jc.w[i1 * K + k], u);
+            }
+            for (int k = 0; k < g.idx.Length; k++) g.smr.SetBlendShapeWeight(g.idx[k], tw > 0 ? g.acc[k] / tw : 0f);
+        }
     }
 
     public TextAsset plan;
@@ -108,6 +216,7 @@ public class DscRehearsalPlayer : MonoBehaviour
             if (!a.rig) a.rig = a.model.GetComponent<DscRig16>();
             if (a.rig && !a.rig.ok) a.rig.Bind();
             a.late = a.model.GetComponent<DscRig16Late>();
+            GbPrepare(a);
             a.root.gameObject.SetActive(a.visible);
         }
         time = 0; nextAudio = 0; lastSpeak = null; finished = false; ready = true;
@@ -192,6 +301,7 @@ public class DscRehearsalPlayer : MonoBehaviour
             for (int i = 0; i < a.bones.Length; i++) { a.ap[i] = Vector3.Lerp(a.ap[i], a.bones[i].localPosition, k); a.ar[i] = Quaternion.Slerp(a.ar[i], a.bones[i].localRotation, k); }
         }
         if (acc > 0) for (int i = 0; i < a.bones.Length; i++) { a.bones[i].localPosition = a.ap[i]; a.bones[i].localRotation = a.ar[i]; }
+        GbApply(a, L, idleName, 30f);
     }
 
     void Drive(Actor a, float t, float dt, Vector3 visitorPos, DscRh.JLine speak)

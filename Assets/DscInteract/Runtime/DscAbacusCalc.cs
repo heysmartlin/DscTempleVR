@@ -21,10 +21,10 @@ namespace Dsc.Interact
         public void Hook()
         {
             if (hooked || !abacus || !board) return; hooked = true;
-            abacus.requireWindow = true; abacus.guestFlick = true; board.requireWindow = false;
-            board.onConfirm.AddListener(Next); abacus.onIdle.AddListener(OnIdle);
+            abacus.requireWindow = true; abacus.guestFlick = true; if (board) board.requireWindow = false;
+            if (board) board.onConfirm.AddListener(Next); abacus.onIdle.AddListener(OnIdle);
         }
-        public void Intro() { board.Set(title + "\n指这条提示：看掌柜打一道题\n也可以自己拨珠"); lastShown = -1; }
+        public void Intro() { if (board) board.Set(title + "\n指这条提示：看掌柜打一道题\n也可以自己拨珠"); lastShown = -1; }
 
         /// <summary>把题拆成若干项：每项 (符号, a, b)，b=1 表示不是乘法。</summary>
         public static List<(int sign, long a, long b)> Parse(string s)
@@ -51,13 +51,13 @@ namespace Dsc.Interact
                 if (b == 1) { if (sg > 0) abacus.AnimateAdd(a); else abacus.AnimateSubtract(a); }
                 else abacus.AnimateMultiplyAdd(a, sg * b);
             }
-            board.Set(title + "\n" + p + " ＝ ？\n掌柜在打……");
+            if (board) board.Set(title + "\n" + p + " ＝ ？\n掌柜在打……");
         }
         void OnIdle()
         {
             if (!demoing) return; demoing = false;
             var p = problems[index]; lastShown = abacus.TargetNumber();
-            board.Set(title + "\n" + p + " ＝ " + Eval(p) + "\n指这条提示换下一题");
+            if (board) board.Set(title + "\n" + p + " ＝ " + Eval(p) + "\n指这条提示换下一题");
         }
 
         void Update() { Tick(Time.deltaTime); }
@@ -65,7 +65,7 @@ namespace Dsc.Interact
         {
             if (demoing || abacus.Busy) return;
             long n = abacus.TargetNumber();
-            if (lastShown >= 0 && n != lastShown) { lastShown = n; board.Set(title + "\n盘上：" + n + "\n指这条提示：看掌柜打一道题"); }
+            if (lastShown >= 0 && n != lastShown) { lastShown = n; if (board) board.Set(title + "\n盘上：" + n + "\n指这条提示：看掌柜打一道题"); }
             else if (lastShown < 0) lastShown = n;
         }
     }

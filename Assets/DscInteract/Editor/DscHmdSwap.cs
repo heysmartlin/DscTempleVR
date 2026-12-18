@@ -45,6 +45,7 @@ public static class DscHmdSwap
     {
         cache.Clear();
         var skip = new HashSet<string>(File.Exists(Hmd + "skip.txt") ? File.ReadAllLines(Hmd + "skip.txt").Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#")) : new string[0]);   // 看图外形变了的件不换
+        var skipPath = skip.Where(l => l.StartsWith("path:")).Select(l => l.Substring(5).Trim()).ToArray(); int keptPath = 0;
         int ok = 0, miss = 0, far = 0; long t0 = 0, t1 = 0;
         var per = new Dictionary<string, int[]>();
         foreach (var mf in sc.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MeshFilter>(true)))
@@ -56,6 +57,7 @@ public static class DscHmdSwap
             var nn = mf.gameObject.name.Replace("(Clone)", "").Trim();
             if (!d.TryGetValue("m:" + m.name, out var p) && !d.TryGetValue("n:" + nn, out p)) { miss++; continue; }   // 混元合集只放了部分件，配不上的照用原减面版
             if (skip.Contains(m.name)) continue;
+            if (skipPath.Any(k => { for (var t = mf.transform; t; t = t.parent) if (t.name == k) return true; return false; })) { keptPath++; continue; }   // 12-18：整间用原版（skip.txt 里写 path:房间名）
             var b0 = m.bounds; var b1 = p.mesh.bounds;
             float dd = Mathf.Max((b0.min - b1.min).magnitude, (b0.max - b1.max).magnitude);
             if (dd > Mathf.Max(0.04f, 0.025f * b0.size.magnitude) * Mathf.Max(1f, mf.transform.lossyScale.magnitude / 1.732f))   /* 12-16：容差 = max(4 cm, 包围盒对角 2.5%)（婚轿 #11 长杆塌陷后差 3.1 cm 被误挡） */ { far++; Log($"包围盒差 {dd:F3} 不换 {hp} {m.name}"); continue; }
@@ -99,6 +101,7 @@ public static class DscHmdSwap
         }
         if (bok > 0) Log($"禽类换 {bok} 只，{bt0 / 1000}k → {bt1 / 1000}k 面");
         foreach (var kv in per.OrderBy(k => k.Key)) Log($"{kv.Key}: {kv.Value[0]} 处，{kv.Value[1] / 1000}k → {kv.Value[2] / 1000}k 面");
+        Log($"按房间用原版（skip.txt 的 path:）{keptPath} 处：{string.Join("、", skipPath)}");
         Log($"合计换 {ok} 处，{t0 / 1000}k → {t1 / 1000}k 面；没配上 {miss}，包围盒不符 {far}");
     }
 }

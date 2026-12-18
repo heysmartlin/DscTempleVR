@@ -277,10 +277,10 @@ public static class DscWed1217
         Put(gate, "红绸结彩", red.Save("正门_红绸"), silk);
         Put(gate, "金件", gd.Save("正门_金件"), gold);
         Put(gate, "囍字大红灯笼", lamp.Save("正门_灯笼"), lampM);
-        Put(gate, "灯笼囍字", xi.Save("正门_灯笼囍"), xiGold);
-        Put(gate, "囍字斗方", sq.Save("正门_斗方"), xiSq);
-        Put(gate, "婚联_上联", cu.Save("正门_上联"), coupU);
-        Put(gate, "婚联_下联", cd.Save("正门_下联"), coupD);
+        // 12-17 用户：写字的都删，不经允许不许再加 → Put(gate, "灯笼囍字", xi.Save("正门_灯笼囍"), xiGold);
+        // 12-17 用户：写字的都删，不经允许不许再加 → Put(gate, "囍字斗方", sq.Save("正门_斗方"), xiSq);
+        // 12-17 用户：写字的都删，不经允许不许再加 → Put(gate, "婚联_上联", cu.Save("正门_上联"), coupU);
+        // 12-17 用户：写字的都删，不经允许不许再加 → Put(gate, "婚联_下联", cd.Save("正门_下联"), coupD);
         Put(gate, "鞭炮", ck.Save("正门_鞭炮"), crackR);
         Put(gate, "鞭炮绳", rope.Save("正门_鞭炮绳"), crackRope);
         Put(gate, "红毡", cp.Save("正门_红毡"), carpetM);

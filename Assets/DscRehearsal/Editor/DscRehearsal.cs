@@ -1,4 +1,4 @@
-// 全剧排练（序、①…⑤ 共 32 场）：读 C:/dsc_work/act1/plan/planu.json + Assets/DscRehearsal/A1_<JK>.fbx（Blender pack3 出的：第十六版人物 + 该角色要用的动作）
+﻿// 全剧排练（序、①…⑤ 共 32 场）：读 C:/dsc_work/act1/plan/planu.json + Assets/DscRehearsal/A1_<JK>.fbx（Blender pack3 出的：第十六版人物 + 该角色要用的动作）
 // 在 Temple 场景里（只在内存里，不存盘）按剧本时间把人摆出来：走位、动作片段淡入淡出、按配音逐帧口型、心情、看说话的人；
 // DscRig16 做脚 IK/平衡/视线，DscRig16Late 做次级动力学/表情。游客站位逐帧出图 + 右上角说话人特写。
 // 批处理：-executeMethod DscRehearsal.Batch -rhout=C:/dsc_work/act1/unity [-rhfps=30] [-rhscenes=ZW01,ZW02] [-rhrender=1] [-rhsave=1]
@@ -21,8 +21,10 @@ using DscRh;
 
 public static class DscRehearsal
 {
-    const string Dir = "Assets/DscRehearsal/";
-    const string PackDir = "C:/dsc_work/act1/pack/";
+    // 12-18：-rhdir / -rhpack 可另指（试验时用单独目录，不碰正式的 Assets/DscRehearsal 和 pack）
+    static string _dir, _pack;
+    static string Dir => _dir ??= Arg("-rhdir", "Assets/DscRehearsal/");
+    static string PackDir => _pack ??= Arg("-rhpack", "C:/dsc_work/act1/pack/");
     const string PlanPath = "C:/dsc_work/act1/plan/planu.json";
     const string VoiceSrc = "C:/3DProjects/DengShichang/配音全剧_20261214/";
     const string MainScene = "Assets/Temple/Scenes/Temple.unity";
@@ -65,6 +67,11 @@ public static class DscRehearsal
                 var src = PackDir + "A1_" + a.jk + suf; var dst = Dir + "A1_" + a.jk + suf;
                 if (!File.Exists(src)) continue;
                 if (!File.Exists(dst) || File.GetLastWriteTime(dst) < File.GetLastWriteTime(src)) { File.Copy(src, dst, true); Log("拷入 " + dst); }
+            }
+            {   // 12-18 穿模：pack3 gnbake 出的衣服形态键逐帧权重；打包没出就删掉旧的（避免对不上新 FBX）
+                var src = PackDir + "A1_" + a.jk + "_gb.json"; var dst = Dir + "A1_" + a.jk + "_gb.json";
+                if (File.Exists(src)) { if (!File.Exists(dst) || File.GetLastWriteTime(dst) < File.GetLastWriteTime(src)) { File.Copy(src, dst, true); Log("拷入 " + dst); } }
+                else if (File.Exists(dst)) { AssetDatabase.DeleteAsset(dst); Log("删旧 " + dst); }
             }
         }
         AssetDatabase.Refresh();
@@ -129,7 +136,7 @@ public static class DscRehearsal
                 }
                 ti.SaveAndReimport();
             }
-        var sh = Shader.Find("Universal Render Pipeline/Lit"); int nt = 0, nc = 0;
+        var sh = Shader.Find("Universal Render Pipeline/Lit"); int nt = 0, nc = 0, ntr = 0;
         foreach (var m in jm.mats)
         {
             var safe = new string(m.name.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_').ToArray());
@@ -147,11 +154,28 @@ public static class DscRehearsal
             if (tex && Cut.IsMatch(m.name)) { var ti = AssetImporter.GetAtPath(tpath) as TextureImporter; cut = ti && ti.DoesSourceTextureHaveAlpha(); }
             mat.SetFloat("_AlphaClip", cut ? 1f : 0f); mat.SetFloat("_Cutoff", .45f);
             if (cut) { mat.EnableKeyword("_ALPHATEST_ON"); mat.SetFloat("_Cull", 0f); nc++; } else mat.DisableKeyword("_ALPHATEST_ON");
+            // 12-18 白膜：Blender 里是半透明（漫反射/透明混合，如腰间透明夹子）→ URP 透明，不再是不透明灰白
+            bool trans = !cut && m.a > .01f && m.a < .99f;
+            if (trans)
+            {
+                var bc = mat.GetColor("_BaseColor"); bc.a = m.a; mat.SetColor("_BaseColor", bc);
+                mat.SetFloat("_Surface", 1f); mat.SetFloat("_Blend", 0f); mat.SetOverrideTag("RenderType", "Transparent");
+                mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One); mat.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_ZWrite", 0f); mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); mat.renderQueue = (int)RenderQueue.Transparent; ntr++;
+            }
+            else
+            {
+                mat.SetFloat("_Surface", 0f); mat.SetOverrideTag("RenderType", cut ? "TransparentCutout" : "Opaque");
+                mat.SetFloat("_SrcBlend", (float)BlendMode.One); mat.SetFloat("_DstBlend", (float)BlendMode.Zero);
+                mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One); mat.SetFloat("_DstBlendAlpha", (float)BlendMode.Zero);
+                mat.SetFloat("_ZWrite", 1f); mat.DisableKeyword("_SURFACE_TYPE_TRANSPARENT"); mat.renderQueue = cut ? (int)RenderQueue.AlphaTest : -1;
+            }
             EditorUtility.SetDirty(mat);
             map[m.name] = mat;
         }
         AssetDatabase.SaveAssets();
-        Log("材质 " + jk + " " + map.Count + "（带贴图 " + nt + "，镂空 " + nc + "）");
+        Log("材质 " + jk + " " + map.Count + "（带贴图 " + nt + "，镂空 " + nc + "，半透明 " + ntr + "）");
         return MatCache[jk] = map;
     }
     static string BaseName(string n) { int i = n.LastIndexOf('.'); return i > 0 && int.TryParse(n.Substring(i + 1), out _) ? n.Substring(0, i) : n; }
@@ -206,6 +230,7 @@ public static class DscRehearsal
         foreach (var f in new[] { fbx, Dir + "A1_" + jk + "_x.fbx" })   // 动作在 _x 包里（只有骨架），老打包的在主 FBX 里
             if (File.Exists(f)) foreach (var c in AssetDatabase.LoadAllAssetsAtPath(f).OfType<AnimationClip>()) if (!c.name.StartsWith("__preview")) byName[c.name] = c;
         a.clips = byName.Values.ToList();
+        a.gb = AssetDatabase.LoadAssetAtPath<TextAsset>(Dir + "A1_" + jk + "_gb.json");   // 12-18 穿模：衣服形态键逐帧权重（没有就是 null）
         var pj = PackDir + "A1_" + jk + ".json";
         if (File.Exists(pj)) { var pk = JsonUtility.FromJson<JPack>(File.ReadAllText(pj)); var w = pk.stats?.FirstOrDefault(s => s.clip == "RB-walk_loop"); if (w != null && w.speed > .3f) a.walkSpeed = w.speed; }
         // 正前方 = 髋部左右连线的法线，对到 root 的 +Z
@@ -346,7 +371,7 @@ public static class DscRehearsal
     // 另存附加场景：所有场（或 -rhscenes 指定的）各一组，默认都关着，导演按顺序开
     static void SaveScene(JPlan plan, Scene ul, TextAsset planAsset, List<(GameObject go, int moment)> tps)
     {
-        const string path = Dir + "排练_全剧.unity";
+        var path = Dir + "排练_全剧.unity";
         var want = Arg("-rhscenes", ""); var only = string.IsNullOrEmpty(want) ? null : new HashSet<string>(want.Split(','));
         var sc2 = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         var root = new GameObject("排练_全剧（" + DateTime.Now.ToString("MMdd") + "）");

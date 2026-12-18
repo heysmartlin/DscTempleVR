@@ -53,6 +53,7 @@ public sealed class DscSprings16
                 if (!nx) break; bs.Add(nx); cur = nx;
             }
             string kind = h.name.StartsWith("braid") ? "braid" : h.name.Split('_')[1];
+            if (kind == "braid") continue;   // 12-17 用户定：辫子静态，不做骨链（导出时辫子权重已改成头→胸渐变）
             if (!Kind.ContainsKey(kind)) kind = "pendant";
             Add(kind, bs, kind == "braid" ? .25f : kind == "hem" ? .12f : .05f, null);
         }

@@ -160,7 +160,7 @@ namespace Dsc.Interact
         {
             if (state == State.Lesson && hint)
             {
-                awayT = hint.Shown ? 0f : awayT + dt;
+                awayT = (hint && hint.Shown) ? 0f : awayT + dt;
                 if (awayT > lessonIdleReset) { awayT = 0f; NewRound(); }
                 return;
             }

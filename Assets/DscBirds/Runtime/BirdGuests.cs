@@ -23,6 +23,23 @@ namespace Dsc.Birds
         public bool useControllers = true;
         public bool editorKeys = true;
         [Tooltip("其他客人多久没更新就移除（秒）")] public float remoteTimeout = 1f;
+        [Tooltip("12-17 用户：场景里的 3D 人物（人形骨架 / 走位 / 排练演员）也算客人，鸡鸭见人走近才走开")] public bool actorsAsGuests = true;
+
+        readonly List<Transform> actors = new List<Transform>(); readonly Dictionary<Transform, int> actorId = new Dictionary<Transform, int>();
+        float actorScan; int actorNext = 100000;
+        static bool HasComp(Transform t, string type) { for (int i = 0; t && i < 4; i++, t = t.parent) if (t.GetComponent(type)) return true; return false; }
+        void ScanActors()
+        {
+            actors.Clear();
+            foreach (var a in FindObjectsOfType<Animator>())
+            {
+                if (!a.isActiveAndEnabled) continue;
+                var t = a.transform;
+                bool person = a.isHuman || HasComp(t, "DscZwActor") || HasComp(t, "DscRehearsalPlayer") || HasComp(t, "DscCharAnim") || HasComp(t, "DscRig16");
+                if (!person || t.lossyScale.y > 1.5f || t.position.y > 2.2f) continue;   // 天井里放大两倍、浮在半空的戏曲人物不算
+                actors.Add(t); if (!actorId.ContainsKey(t)) actorId[t] = actorNext++;
+            }
+        }
 
         static BirdGuests inst;
         static readonly List<Guest> list = new List<Guest>();
@@ -58,6 +75,16 @@ namespace Dsc.Birds
                 }
                 Feed(localG, head, t.forward, l, okL, r, okR, dt);
                 if (!list.Contains(localG)) list.Add(localG);
+            }
+            if (actorsAsGuests)
+            {
+                if (Time.time >= actorScan) { ScanActors(); actorScan = Time.time + 1f; }
+                foreach (var t in actors)
+                {
+                    if (!t || !t.gameObject.activeInHierarchy) continue;
+                    var an = t.GetComponent<Animator>(); var hb = an && an.isHuman ? an.GetBoneTransform(HumanBodyBones.Head) : null;
+                    SetRemote(actorId[t], hb ? hb.position : t.position + Vector3.up * 1.55f, t.forward);
+                }
             }
             for (int i = list.Count - 1; i >= 0; i--)
                 if (!list[i].local && Time.time - list[i].seen > remoteTimeout) list.RemoveAt(i);
