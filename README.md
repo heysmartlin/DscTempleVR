@@ -49,3 +49,9 @@
 ```
 
 需要 JDK 11+ 和 Android SDK（compileSdk 34、build-tools 34.0.0），Gradle 7.5.1 由 wrapper 下载，Android Gradle Plugin 7.4.2。本机实测出包大小与参赛 v24 安装包一致（555,940,680 字节）。
+
+## v24b：背景音乐（v0.1.3）
+
+- 在 v24 基础上加入循环背景音乐，只改 Android 层：`unityLibrary/src/main/java/com/unity3d/player/DscBgm.java`，在 `UnityPlayerActivity` 的 onResume / onPause / onDestroy 里播放、暂停、释放；音频文件 `unityLibrary/src/main/res/raw/dsc_bgm.m4a`（约 3 MB）。Unity 场景与美术数据和 v24 完全相同。
+- 音量 0.2，避免盖过人物配音。
+- 音乐署名：“RPG - Misty Mountains” by Hitctrl – https://opengameart.org/content/rpg-misty-mountains ，CC BY 3.0。

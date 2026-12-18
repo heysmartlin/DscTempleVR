@@ -64,6 +64,7 @@ public class UnityPlayerActivity extends Activity implements IUnityPlayerLifecyc
     // Quit Unity
     @Override protected void onDestroy ()
     {
+        DscBgm.release();
         mUnityPlayer.destroy();
         super.onDestroy();
     }
@@ -89,6 +90,7 @@ public class UnityPlayerActivity extends Activity implements IUnityPlayerLifecyc
     {
         super.onPause();
         mUnityPlayer.onPause();
+        DscBgm.pause();
     }
 
     // Resume Unity
@@ -96,6 +98,7 @@ public class UnityPlayerActivity extends Activity implements IUnityPlayerLifecyc
     {
         super.onResume();
         mUnityPlayer.onResume();
+        DscBgm.start(this);
     }
 
     // Low Memory Unity
