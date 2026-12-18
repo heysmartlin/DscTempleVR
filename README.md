@@ -39,3 +39,13 @@
 ## 版权
 
 © 2026 脉冲罗盘科技（广州）有限责任公司。保留所有权利。第三方组件按各自许可证使用（PICO SDK、Unity 包等见各包内 LICENSE）。
+
+## Android 构建（VibeLab 云打包）
+
+仓库根目录同时是一个 Android Gradle 工程，由 Unity 在打 v24 包时导出（launcher/ + unityLibrary/，已含编译好的 libil2cpp.so 和场景数据），不需要 Unity 和美术源文件就能出包：
+
+```
+./gradlew assembleRelease      # 输出 launcher/build/outputs/apk/release/launcher-release.apk
+```
+
+需要 JDK 11+ 和 Android SDK（compileSdk 34、build-tools 34.0.0），Gradle 7.5.1 由 wrapper 下载，Android Gradle Plugin 7.4.2。本机实测出包大小与参赛 v24 安装包一致（555,940,680 字节）。

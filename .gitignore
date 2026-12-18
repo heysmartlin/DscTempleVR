@@ -10,3 +10,10 @@
 *.csproj
 *.sln
 .vs/
+
+# Android Gradle（VibeLab 云打包）
+.gradle/
+local.properties
+/launcher/build/
+/unityLibrary/build/
+/unityLibrary/xrmanifest.androidlib/build/
